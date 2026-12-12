@@ -4,14 +4,14 @@
 
 ## 1. 実装へ接続する要件
 
-- 全宣言を集めてから定義を一度推論し，型・指数の等式，包含，クラス制約と挿入位置を残す．使用時には一般化した変数を具体化し，値全体を渡せるかを先に調べる．`id` はベクトルを直接受け取り，`pred1 x := x*2-10 == x` は整数の演算を使うため関数全体を持ち上げる．
-- データのフィールド，関数を受け取る引数，スカラーを要求する構文を区別する．`map inc` はリストの要素に応じて `inc` を一度変換する．`filter` は各要素について一つの真偽値を要求する．一回の呼出しでは，別名，転送，再帰を通じて同じ関数の型と値を共有する．
+- 全宣言を集めてから定義を一度推論し，型・指数の等式，包含，クラス制約と挿入位置を残す．使用時には一般化した変数を具体化し，値全体を渡せるかを先に調べる．`id` はベクトルを直接受け取り，`pred1 x := x*2-10 == x` は算術を成分ごとに行い，テンソルの等値比較で一つの真偽値を返す．成分型が決まったときはインスタンスの前提まで検査する．
+- データのフィールド，関数を受け取る引数，スカラーを要求する構文を区別する．`map inc` はリストの要素に応じて `inc` を一度変換する．`filter` は各要素について一つの真偽値を要求する．パターンで取り出す関数の型を全使用から決める．一回の呼出しでは，別名，格納と取り出し，転送，再帰を通じて同じ関数の型と値，変換と引数列の区切りを保つ．
 - 部分適用では，同じ引数列の後続のスカラー入力で成分を揃える．関数のテンソルは各適用ごとに引数と軸を揃える．関数の入力では包含の向きを逆にする．
-- 見出しと式の型注釈は推論後に検査し，入力指数の全組合せを保つ．返り値の階数0の表明は，各呼出しの結果を組み立てる前に検査する．
+- 見出し・ラムダ式の仮引数・式の型注釈は推論後に検査する．入力の指数とクラス制約が許す全組合せを保つ．返り値の階数0の表明は，各呼出しの結果を組み立てる前に検査する．
 
 ## 2. 記法と評価
 
-論文の例は提案するコア言語の記法を用いる．階数を返す `tensorRank` は Egison の `tensorOrder` に対応する．Egison 本体では型付きの定義に結果型を書き，クラスの宣言では引数ごとに型を書く．コア言語ではラムダ式のデータ引数に型を宣言できる．
+論文の例は提案するコア言語の記法を用いる．階数を返す `tensorRank` は Egison の `tensorOrder` に対応する．Egison 本体では型付きの定義に結果型を書き，クラスの宣言では引数ごとに型を書く．コア言語のラムダ式で仮引数に書く型は，定義の見出しと同じく，推論結果に対する注釈である．
 
 コア言語の値呼びは関数に渡す前に引数を評価し，独立の束縛の右辺も評価する．Egison 本体は必要になった時点で値を求める．形状が不正な `let z := tensor [2] [1] in 3` で，コア言語は形状エラーを返し，本体は `3` を返す．
 
@@ -29,7 +29,7 @@ Egison の変更先は [FILE_MAPPING.md](FILE_MAPPING.md)，処理の流れは [
 | 積，テンソル型の位置からの入力の決定 | `test/lib/core/tensor-demand.egi`，`indexed-definition-constraints.egi` |
 | 形状と添字，生成関数が返すテンソルの組立て | `test/lib/math/tensor.egi`，`tensor-assembly.egi` |
 | 名前のない軸と添字の有効範囲，微分形式 | `test/lib/math/symbol-scopes.egi`，`mini-test/9921-appended-index-prefix.egi` |
-| Lean の規則の検査 | `type-tensor-mech/tests/algebraic.py`，`tensor_demand.py`，`specification_alignment.py` |
+| Lean の規則の検査 | `type-tensor-mech/tests/algebraic.py`，`tensor_demand.py`，`specification_alignment.py`，`class_declarations.py`，`annotation_specialization.py`，`returned_parameters.py`，`function_groups.py` |
 | テンソル公開操作の正常結果とエラー | `type-tensor-mech/tests/egison-tensor-operations.json` |
 
 特に `discard inc` と `map inc` の部分適用，`gp` の複数使用，`mapFlip` の引数順，`observe` の関数の形状，`sum2`，`twiceSum`，`mysum`，入れ子の `map`，再帰的な `mapInc`，捨てる計算を含む `ignore` を検査する．形状エラーを回避するために挿入位置を変えてはならない．
