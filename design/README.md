@@ -33,8 +33,8 @@ Egison core 外の拡張だけを記述する。
 - [type-class.md](./type-class.md): 型クラス、辞書渡し、スーパークラス、現在の制限。
 - [runtime-type-dispatch.md](./runtime-type-dispatch.md): CAS 値に対する浅い実行時型ディスパッチ。
 - [tensor-types.md](./tensor-types.md): **テンソルの設計仕様の正本**．条件付き型とクラス制約，型推論と挿入，高階関数，型注釈，形状，添字，期待結果を統合する．
-- [tensor-inference-boundaries.md](./tensor-inference-boundaries.md): 実装・証明の状態，Egison・論文・Lean の対応，検証する性質と既存の検査．
-- [tensor-typing-rules.md](./tensor-typing-rules.md): **提案**．型推論の手続きを参照しない宣言的な型付け規則の案と，固定の前に確認する三点．
+- [tensor-inference-boundaries.md](./tensor-inference-boundaries.md): 実装・証明の状態，Egison・論文・Lean の対応，検証する性質と既存の検査，Lean の推論器を宣言的な型付け規則に合わせる作業．
+- [tensor-typing-rules.md](./tensor-typing-rules.md): 宣言的な型付け規則．設計仕様の規則を，型推論の手続きを参照しない形で述べる．
 
 テンソルの設計は [tensor-types.md](tensor-types.md)，Lean の実装・証明計画は [設計書](../../type-tensor-mech/docs/design.md) を参照する．具体化した型でクラス制約を解き，値全体を渡すか成分ごとに適用するか決める．実装状況は [仕様と実装の対応](tensor-inference-boundaries.md) に記す．
 

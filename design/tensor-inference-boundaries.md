@@ -35,3 +35,40 @@ Egison の変更先は [FILE_MAPPING.md](FILE_MAPPING.md)，処理の流れは [
 特に `discard inc` と `map inc` の部分適用，`gp` の複数使用，`mapFlip` の引数順，`observe` の関数の形状，`sum2`，`twiceSum`，`mysum`，入れ子の `map`，再帰的な `mapInc`，捨てる計算を含む `ignore` を検査する．形状エラーを回避するために挿入位置を変えてはならない．
 
 共通型は `commonResultType`・`commonCollectionType`，組立ては `Core.normalizeTensorWHNF`，追加添字は `refTensorWithOverride`，内部の空の配列への参照は `emptyReference` が検査対象となる．実装後に回帰検査，数式処理の警告・エラー・実行時間，Lean の全検査と公理監査を行う．
+
+## 4. 宣言的な型付け規則に合わせる作業
+
+[宣言的な型付け規則](tensor-typing-rules.md)は，型推論の手続きを参照せずに，式に認める型と挿入を定める．2026-12-13 に，同書 §9 の三つの場合を，利用者の定義を組み込みの関数と同じに扱う形で確定した．Lean の推論器（type-tensor-mech `bc01dea2`）の動作は，この三つの場合に規則と異なる．各項目は，推論器を規則に合わせて検査に例を加えた時点で削除する．以下の「現在」は推論器の動作である．
+
+**指数を明記した入力に計算結果を渡す場合**（規則 §9.1）．指数が受け取った関数の型の書き方やフィールドの持ち上げに由来すると，計算を持ち上げて全体を渡す代わりに，呼び出す側の定義全体を持ち上げる．
+
+```text
+def composed := compose tensorRank inc     -- Integer^p -> Integer
+def h2 x := composed (x + 1)               -- 規則: Integer^p -> Integer        現在: Integer -> Integer
+h2 [|1,2|]                                 -- 規則: 1                           現在: [|0,0|]
+def h4 x := mapInc [x + 1]                 -- 規則: Integer^p -> [Integer^p]    現在: Integer -> [Integer]
+h4 [|1,2|]                                 -- 規則: [[|3,4|]]                   現在: [|[3],[4]|]
+```
+
+同じ違いが次の式にもある．`apply tensorRank (x + 1)`，`step inc (x + 1)`，`discard inc (x + 1)`，`def d := discard inc` に対する `d (x + 1)`，`map`・`foldl` と同じ型を持つ再帰的な定義に渡す `[x + 1]`．また `def viaApply := apply isScalar` は `a -> Bool` と表示され，`isScalar` の `a^p` が残らない．フィールドを `tensorRank` に渡す `fstRank p := case p of Pair u w -> tensorRank u` も `Pair a b -> Integer` と表示され，フィールドの指数が明記されない．
+
+**利用者の定義した関数の部分適用**（規則 §9.2）．`foldl` と同じ型を持つ再帰的な定義 `myFold` に対する `def sumB := myFold (+) 0`，および `def addTo acc xs := foldl (+) acc xs` に対する `def sum := addTo 0` は，使用ごとに具体化されない．
+
+```text
+(if sumB [1,2] < 5 then 1 else 0, sumB [[|1,2|]])   -- 規則: (1,[|1,2|])   現在: 型エラー
+```
+
+**結果が一つの値に決まる受け取った関数に値を渡す場合**（規則 §9.3）．その場で適用するラムダ式の仮引数は規則どおりに扱われ，定義の仮引数はスカラーになる．
+
+```text
+def g13 k x := if k 0 then k (x + 1) else False
+g13 : 規則: (Integer^p -> Bool) -> Integer^p -> Bool    現在: (Integer -> Bool) -> Integer -> Bool
+g13 isScalar [|0,5|]     -- 規則: False   現在: [|True,True|]
+def hc x k := if k (x + 1) > 0 then 1 else 0
+hc [|1,-2|] (\t -> length (tensorShape t))   -- 規則: 1   現在: [|0,0|]
+```
+
+`def gdirect k x := if k x then x + 1 else x` のように，受け取った関数に仮引数をそのまま渡し，別の位置でその仮引数に算術を使う定義も，現在はスカラーの入力になる．
+
+**主要型の証明**．推論が停止すること，推論が成功するのは規則が型を認める場合に限ること，推論した型スキームが主要であることを，宣言的な型付け規則に対して示す．規則の W1〜W4 のほかに推論が入力に指数を残す理由がないことも，この証明で確かめる．
+
