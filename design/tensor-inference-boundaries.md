@@ -38,9 +38,7 @@ Egison の変更先は [FILE_MAPPING.md](FILE_MAPPING.md)，処理の流れは [
 
 ## 4. 宣言的な型付け規則と Lean の対応
 
-[宣言的な型付け規則](tensor-typing-rules.md)は，型推論の手続きを参照せずに，式に認める型と挿入を定める．Lean の [公開入口の検査](../../type-tensor-mech/tests/declarative_rules.py) は，指数を明記した入力，利用者が定義した関数の部分適用，受け取った関数に対するスカラーの要求を扱う．
-
-リストを再帰的に処理する `myRanks` は，取り出した要素を `tensorRank` に渡すため，`map tensorRank` と同じ `[a^p] -> [Integer]` を持つ．`apply f x := f x` とすると，`viaApply := apply isScalar` は `apply` の第二引数の指数を保ち `a^p -> Bool` を持つ．
+再帰版 `myRanks` は一つのリストを分解し，`[a^p] -> [Integer]` を持つ．`map tensorRank` の型は `[a^p]^q -> [Integer]^q` で，リストのテンソルにもそのまま適用できる．`viaApply` は `a^p -> Bool` である．
 
 ```text
 def myRanks := rec go -> \xs -> case xs of
@@ -56,6 +54,12 @@ hRanks [|1,2|]                    -- [1]
 hApply [|1,2|]                    -- False
 ```
 
-[全体として使う位置の規則](tensor-typing-rules.md) の例では，`apply konstT` の入力にも同じ指数が残り，部分適用に名前を付けても結果は `True` になる．また，`listRank` のようにリスト全体を調べる場合と，`elementRanks` のように各要素を調べる場合を区別する．
+[型付け規則](tensor-typing-rules.md)の `apply konstT` は和を一度捨てて `True` を返す．`tensorRank [x+1]` はリストの階数 0 を返す．
 
-**主要型の証明**．[型変数の入力に現れる指数](../../type-tensor-mech/docs/details.md#型変数の入力に現れる指数)について，保存した記録から指数を求める規則との一致と，制約の順序に依存しないことを示した．ソースの式に対する W1〜W4 とその記録との対応が残る．式全体について，推論の停止性，宣言的な規則と推論による受理の同値性，推論した型が認められるすべての型を過不足なく表すことを示す．
+`map inc` では要素の指数 `p` と外側の指数 `q` が独立である．`t := [|[1],[2,3]|]` なら，`tensorShape (map inc t)` は `[2]`，`sum := foldl (+) 0` に対する `sum t` は `[|1,5|]` となる．[畳み込みと型の共有](tensor-types.md#5-畳み込みと型の共有)に両指数の四通りの組合せを示す．
+
+関数のベクトルと引数の軸を区別する検査には，長さの異なる入力を使える．`tensorShape ([|inc,inc|] [|1,2,3|])` は，それぞれの `inc` が入力全体を受け取るので `[2,3]` となる．[部分適用と関数のテンソル](tensor-types.md#部分適用と関数のテンソル)に，外微分でこの区別が必要になる例を示す．
+
+Egison 本体の [外微分の例](../sample/math/geometry/exterior-derivative.egi) は `!(flip ∂/∂) params X` と書いて二つの軸を区別する．[Lean の検査](../../type-tensor-mech/tests/declarative_rules.py)では，一次式 `ax+by` を `(a,b)` として，二つの偏微分をそれぞれ組の第一成分と第二成分を取り出す関数で表す．両方の軸を保つと `A = y dx + 3x dy` の外微分の係数は `3 − 1 = 2` となる．Egison 本体には関数のベクトルを直接適用した結果を一つのテンソルとしてまとめ，`tensorShape` にも二軸を反映する実装が必要である．
+
+**主要型の証明**．[型変数の入力に現れる指数](../../type-tensor-mech/docs/details.md#型変数の入力に現れる指数)について，保存した記録から指数を求める規則との一致と，制約の順序に依存しないことを示した．各データ位置の独立な指数と，それを固定する構文やクラス制約を，式から正しく記録することの証明が残る．式全体について，推論の停止性，宣言的な規則と推論による受理の同値性，推論した型が認められるすべての型を過不足なく表すことを示す．

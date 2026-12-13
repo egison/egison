@@ -6,7 +6,7 @@
 
 テンソルの軸の本数を階数，軸長の列を形状と呼ぶ．スカラーの形状は `[]` である．条件付きテンソル型 `T^p` は，指数が 0 なら `T`，1 なら `T` の成分を持つ任意の階数のテンソルを表す．階数0の包含により `T` の値を式も値も変えずに `T^1` として渡せる．関数の入力では包含の向きが逆になる．例えば `Integer^1 -> Bool` は整数も受け取れる．
 
-指数には 0，1，変数，論理和・論理積・否定を使う．同じ変数の出現は同じ選択を共有し，`(T^p)^q = T^(p∨q)` とする．`[a^p]` の指数は要素，`[a]^p` の指数はリスト全体に付く．型変数 `a` 自体にテンソル型を代入できるため，`a^0 = a` はスカラーに限定されない．`a^p` は，さらに，計算した値を全体として受け取る選択を呼出し側の推論に伝える（§4）．この違いは定義の本体から推論する．入力の指数を注釈で追加したり取り除いたりすることはできない（§7）．
+指数には 0，1，変数，論理和・論理積・否定を使う．同じ変数の出現は同じ選択を共有し，`(T^p)^q = T^(p∨q)` とする．`[a^p]` の指数は要素，`[a]^p` の指数はリスト全体に付く．型変数 `a` 自体にテンソル型を代入できるため，`a^0 = a` はスカラーに限定されない．`a^p` はさらに，入力の指数 `p` と他の入出力の指数との関係を表せる（§4）．この違いは定義の本体から推論する．入力の指数を注釈で追加したり取り除いたりすることはできない（§7）．
 
 ### 関数型の引数列
 
@@ -35,9 +35,9 @@ run v inc 4                -- [|5,5|]
 (-)         : {AddGroup a} a -> a -> a
 min, max    : {Ord a} a -> a -> a
 (<), (>)    : {Ord a} a -> a -> Bool
-minAndMax   : {Ord a} a -> a -> (a, a)
-inc         : Integer -> Integer
-ignore      : Integer -> Bool
+minAndMax   : {Ord a} a^p -> a^q -> (a^(p∨q), a^(p∨q))
+inc         : Integer^p -> Integer^p
+ignore      : Integer^p -> Bool
 tensorShape : a^p -> [Integer]
 tensorRank  : a^p -> Integer
 contract    : a^1 -> [a^1]
@@ -48,12 +48,12 @@ filter      : (a -> Bool) -> [a] -> [a]
 zip         : [a] -> [b] -> [(a, b)]
 mapInc      : [Integer^p] -> [Integer^p]
 foldl       : (b^p -> a^q -> b^p) -> b^p -> [a^q] -> b^p
-sum         : [Integer^p] -> Integer^p
+sum         : [Integer^p]^q -> Integer^(p∨q)
 discard     : (a^p -> b^q) -> a^p -> Bool
 length      : [a] -> Integer
 (==)        : {Eq a} a -> a -> Bool
 pred1       : Integer^p -> Bool
-gp          : (Integer^p -> b^q) -> [Integer^p] -> ([b^q], b^q)
+gp          : (Integer^p -> b^q) -> [Integer^p]^r -> ([b^q]^r, b^q)
 twin        : (Integer^1 -> b^q) -> (b^q, b^q)
 ```
 
@@ -65,14 +65,14 @@ twin        : (Integer^1 -> b^q) -> (b^q, b^q)
 id [|1,2|]   -- [|1,2|]
 [|1,2|] + 10 -- [|11,12|]
 inc [|1,2|]
-  -> tensorMap inc [|1,2|]
+  -> tensorMap2 (+) [|1,2|] 1
 
 map inc [[|1,2|]]
-  -> map (\t -> tensorMap inc t) [[|1,2|]]
+  -> map (\t -> tensorMap2 (+) t 1) [[|1,2|]]
   -- [[|2,3|]] : [Integer^1]
 ```
 
-最初の例では `a = Integer^1` とすればよい．加算には整数テンソルのインスタンスがないので整数の加算を使う．最後の例ではリストの要素型が `Integer^1` である．渡す関数の入力と結果を照合して `inc` を渡す位置で一度包む．関数やリストのテンソルが `map` 自身の入力に来たときは，`map` 全体を持ち上げる．
+最初の例では `a = Integer^1` とすればよい．加算には整数テンソルのインスタンスがないので整数の加算を使う．最後の例ではリストの要素型が `Integer^1` である．`inc` は指数を 1 に具体化して渡す．成分をたどるのは `inc` の本体の加算である．関数やリストのテンソルが `map` 自身の入力に来たときは，`map` 全体を持ち上げる．
 
 ```text
 map [|inc, inc|] [1,2]
@@ -92,7 +92,7 @@ map inc [|[1,2],[3,4]|]
 discard k x := let unused = k x in True
 
 discard inc [|1,2|]
-  -> discard (\t -> tensorMap inc t) [|1,2|]
+  -> discard (\t -> tensorMap (\x -> x + 1) t) [|1,2|]
   -- True : Bool
 
 discard [|inc, inc|] 1
@@ -100,7 +100,7 @@ discard [|inc, inc|] 1
   -- [|True,True|] : Bool^1
 ```
 
-一つ目は `inc` の変換だけで済む．二つ目は関数のベクトルに対して `discard` を二回呼ぶ．`count k xs := length (map k xs)` の型も同じ理由で `(a^p -> b^q) -> [a^p] -> Integer` になる．
+一つ目は `inc` の指数を 1 に具体化すればよい．二つ目は関数のベクトルに対して `discard` を二回呼ぶ．`count k xs := length (map k xs)` の型も同じ理由で `(a^p -> b^q) -> [a^p]^r -> Integer^r` になる．
 
 ## 4. クラス制約と定義の中の適用
 
@@ -153,18 +153,18 @@ score [|1,2|]     -- 2
 
 ```text
 def konstT x := True                     -- a -> Bool
-def viaKonstT b := konstT (not b)         -- Bool -> Bool
+def viaKonstT b := konstT (not b)         -- Bool^p -> Bool
 def isScalar x := tensorRank x < 1        -- a^p -> Bool
 def viaIs b := isScalar (not b)           -- Bool^p -> Bool
 def shapeNot b := tensorShape (not b)     -- Bool^p -> [Integer]
 def testNot b := if not b then 1 else 0   -- Bool -> Integer
-viaKonstT [|True,False|]                 -- [|True,True|]
+viaKonstT [|True,False|]                 -- True
 konstT (not [|True,False|])              -- True
 viaIs [|True,False|]                     -- False
 shapeNot [|True,False|]                  -- [2]
 testNot [|True,False|]                   -- [|0,1|]
 ```
-
+仮引数の成分型と指数の制約を一緒に集める．一つの値が必要な構文やフィールドが指数を固定しない限り，演算の入力で許される指数をすべて残す．例えば `x + 1` では，入力 `x` が `Integer^p` なら，結果は `Integer^(p∨0) = Integer^p` である．結果の形状を調べても，リストに格納しても，捨てても，この関係は同じである．`tensorShape` や `tensorRank` から内側へ持ち上げの要求を伝える必要はない．
 直接の仮引数は，その値と，その値から計算した結果の使い方で型を決める．`not` の結果を `a^p` で受け取る場合，入力 `b` も条件付きになり，必要なら定義の中で `not` を持ち上げる．型変数 `a` への受け渡し，組やリストへの格納，単なる返却や破棄だけではこの選択は生じない．従って `viaKonstT` の `b` は `Bool` になり，呼出し側が `viaKonstT` 全体を持ち上げる．既に計算されたベクトル自体は `konstT` にそのまま渡せる．
 
 `if` の条件，整数範囲の両端，`case` の照合対象はそれぞれ一つの真偽値，整数，外側のデータ値を要求する．この要求は別名と分岐の全枝に伝わり，テンソルも受け取れる使い方に優先する．構文自体を持ち上げない．両枝の型が同じならその型を保ち，異なる場合はまず包含で共通型を求める．通常の関数には真偽値が結果でも通常の適用規則を使う．
@@ -190,14 +190,14 @@ mapInc [[|1,2|],[|3,4|]]  -- [[|2,3|],[|4,5|]]
 map tensorShape [[|1,2|]] -- [[2]]
 ```
 
-外側のリストをたどるだけでは要素内のテンソルに届かない．取り出したフィールドについては，指数の両方の値を本体全体で検査し，`mapInc` は `p=1` のときだけ `inc x` を持ち上げる．再帰呼出しでも同じ指数を使う．
+再帰版では `case` がリストの外側を一つに固定する．先頭要素の指数 `p` は自由で，`inc` の入出力に同じ指数を使う．
 
 ```text
-ignore x := let v = x+1 in True                 -- (+) の入力は Integer
-ignore : Integer -> Bool
+ignore x := let v = x+1 in True
+ignore : Integer^p -> Bool
 ignore 2                 -- True
-ignore [|2,3|]           -- [|True,True|]
-filter ignore [[|2,3|]]  -- 型エラー：述語の結果に Bool が必要
+ignore [|2,3|]           -- True
+filter ignore [[|2,3|]]  -- [[|2,3|]]
 
 isZero0 x := x == 0                            -- Integer^p -> Bool
 isZero0 [|0,5|]                                -- False
@@ -210,8 +210,8 @@ keepNonZero : Integer -> Integer
 keepNonZero [|0,5|]      -- [|100,5|]
 
 pairId x := (x+1, id x)                         -- id の入力は型変数
-pairId : Integer -> (Integer, Integer)
-pairId [|1,2|]           -- [|(2,1),(3,2)|]
+pairId : Integer^p -> (Integer^p, Integer^p)
+pairId [|1,2|]           -- ([|2,3|],[|1,2|])
 
 applyBoth k x := (x+1, k x)                     -- 受け取った関数 k の入力は a^p
 applyBoth : (Integer^p -> b^q) -> Integer^p -> (Integer^p, b^q)
@@ -235,7 +235,7 @@ hIf [|1,-2|] (\t -> length (tensorShape t))     -- 1
 
 `isZero0` では `Eq` のテンソルインスタンスがベクトル全体を `0` と比較する．長さ2のベクトルと階数0の値は形状が異なるので，結果は一つの `False` である．各成分を比較するには `tensorMap isZero0` と書く．`isZero` では `if` の条件に一つの `Bool` が必要で，`>` は整数のテンソルを全体で比較できない．そこで `x` は `Integer` に決まり，ベクトルを渡すと `isZero` 全体を各成分に適用する．
 
-`ignore` では `x+1` が整数を要求する．`applyBoth` の `x` は `k` の入力と共有され，`addVec` では加算の相手と同じ位置で成分を揃える．`hIf` では条件を一回判定できるよう `k` の結果が整数に固定される．`inc` なら `hIf` 全体を持ち上げ，形状を調べる関数ならベクトル全体を渡す．
+`ignore` では `x+1` の結果を捨てるので，整数でもベクトルでも一つの `True` を返す．`applyBoth` は `x` と `k` の入力型を共有し，`addVec` は加算で添字を揃える．`hIf` の条件では `k` の出力が整数に決まる．`inc` なら `hIf` 全体を持ち上げ，形状を調べる関数ならベクトル全体を渡す．
 
 指数を明記した入力に渡す計算結果は，その指数がどのように生じたかによらず，全体として渡す．`isScalar` の `a^p` は `tensorRank` の入力から，`mapInc` の要素の指数はフィールドの持ち上げから，`apply` の `a^p` は受け取った関数の型から生じるが，呼び出す側の定義はどれも同じに扱う．同じ型を持つ二つの関数は，呼び出す側の定義に同じ型を与える．
 
@@ -258,7 +258,7 @@ hc [|1,-2|] inc                                -- [|1,0|]
 hc [|1,-2|] (\t -> length (tensorShape t))     -- 1
 ```
 
-`inc` を包むと結果がベクトルになり，条件の要求を満たさない．そこで `hc` 全体を持ち上げる．形状を調べる関数には，和のベクトル全体を渡す．定義の仮引数でも，その場で適用するラムダ式の仮引数でも同じである．
+`inc` の入力の指数を 1 にすると結果がベクトルになり，条件の要求を満たさない．そこで `hc` 全体を持ち上げる．形状を調べる関数には，和のベクトル全体を渡す．定義の仮引数でも，その場で適用するラムダ式の仮引数でも同じである．
 
 ```text
 mapFlip xs f := case xs of
@@ -288,10 +288,27 @@ foldl (\acc t -> acc + tensorRank t) 0 [[|1,2|],[|3,4|]]
 
 前者は `p=q=1`，後者は `p=0,q=1` の具体化を使える．前者の `0` は値と式を変えない**階数0の包含（rank-0 inclusion）**でテンソル型の累積値として受け取る．次の反復でも累積値型は変わらない．要素がテンソルであるだけで最終結果をテンソルにしない．`foldl` のリスト引数にリストのテンソルが来るときは，`foldl` 全体を持ち上げる．
 
-`sum xs := foldl (+) 0 xs` と部分適用による次の定義は，どちらもリストの要素と和の結果に同じ指数を使う．`mapInc xs := map inc xs` も要素の入出力に同じ指数を使う．
+リストの型 `[Integer^p]^q` の `p` は一要素の指数，`q` はリスト自体の指数である．指数は 0 か 1 で，1 はテンソルも受け取れることを表す．`case xs of …` でリストを分解する再帰版 `mapInc` は一つのリストを要求するので `q=0` となる．`map inc` はリストのテンソルなら各リストに `map` を適用できる．この選択を部分適用にも残す．
 
 ```text
-def sum := foldl (+) 0                           -- [Integer^p] -> Integer^p
+def each := map inc                         -- [Integer^p]^q -> [Integer^p]^q
+def sum := foldl (+) 0                      -- [Integer^p]^q -> Integer^(p∨q)
+def inspect xs := tensorShape (map inc xs)  -- [Integer^p]^q -> [Integer]
+def t := [|[1],[2,3]|]
+each t                                      -- [|[2],[3,4]|]
+inspect t                                   -- [2]
+sum [1,2]                                   -- 3
+sum [[|1,2|],[|10,20|]]                     -- [|11,22|]
+sum t                                       -- [|1,5|]
+sum [|[[|1,2|]],[[|3,4|]]|]                 -- [|[|1,2|],[|3,4|]|]
+```
+
+`sum` の四例は順に `(p,q) = (0,0), (1,0), (0,1), (1,1)` である．一回の畳み込みで累積値の指数を `r` とすると，初期値は `0 ≤ r`，更新は `r ∨ p ≤ r` を要求する．入力ごとに最小の `r = p` を選び，リストの外側の軸を加えて `p ∨ q` を得る．指数は軸の本数を表さない．最後の例の形状は `[2,2]` である．
+
+`def sum xs := foldl (+) 0 xs` と，最後の引数を省略した部分適用は，同じ指数を一般化する．
+
+```text
+-- 上で定義した sum の二つの使用
 (if sum [1,2] < 5 then 1 else 0, sum [[|1,2|]])  -- (1,[|1,2|])
 ```
 
@@ -308,16 +325,16 @@ sum [[|1,2|],[|3,4|]]    -- [|4,6|]
 
 ```text
 gp k xs := (map k xs, k 0)
-gp : (Integer^p -> b^q) -> [Integer^p] -> ([b^q], b^q)
+gp : (Integer^p -> b^q) -> [Integer^p]^r -> ([b^q]^r, b^q)
 
 gp inc [1,2]
   -- ([2,3], 1) : ([Integer], Integer)
 gp inc [[|1,2|]]
-  -> gp (\t -> tensorMap inc t) [[|1,2|]]
+  -> gp (\t -> tensorMap2 (+) t 1) [[|1,2|]]
   -- ([[|2,3|]], 1) : ([Integer^1], Integer^1)
 ```
 
-`k` は `map` に渡す位置でも `k 0` でも同じ型 `Integer^p -> b^q` を持つ．要素がテンソルなら `p=1` で，`inc` を渡す時点で `Integer^1 -> Integer^1` の関数に包む．`k 0` の `0` は階数0の包含で渡す．結果の `1` は値を変えずに `Integer^1` 型を持つ．
+`k` は `map` に渡す位置でも `k 0` でも同じ型 `Integer^p -> b^q` を持つ．要素がテンソルなら `p=1` で，`inc` を渡す時点で `Integer^1 -> Integer^1` に具体化する．`k 0` の `0` は階数0の包含で渡す．結果の `1` は値を変えずに `Integer^1` 型を持つ．
 
 ```text
 twin f := (f 0, f [|1|])
@@ -346,10 +363,10 @@ def viaBox k := (get (Box k)) [|1,2|]
 direct inc                          -- [|2,3|]
 viaBox inc                          -- [|2,3|]
 tensorShape (viaBox [|inc,inc|])    -- [2,2]
-tensorShape ([|inc,inc|] [|1,2|])   -- [2]
+tensorShape ([|inc,inc|] [|1,2|])   -- [2,2]
 ```
 
-`guardBox` はベクトルを受け取っても一つの真偽値を返す関数を要求する．`direct` と `viaBox` はともに `(Integer^1 -> a^p) -> a^p` である．`get : Box a -> a` の結果を呼ぶときに `k` の変換を選び直さない．関数のベクトルを `viaBox` に渡すと，`viaBox` 全体を持ち上げ，変換した各関数が引数のベクトル全体を受け取る．最後の式では関数と整数の対応する成分を組にする．`case Box keep of Box k -> tensorShape (k v inc)` でも，§1 の `keep` の引数列が保たれ，形状は `[2]` となる．
+`guardBox` はベクトルを受け取って一つの真偽値を返す関数を要求する．`direct` と `viaBox` はともに `(Integer^1 -> a^p) -> a^p` であり，受け取った関数を取り出した後に変換を選び直さない．`inc` は `p=1` で引数全体を受け取る．最後の二例はいずれも一行ずつを返す二つの関数を使う．
 
 スカラーに適用した結果をスカラー型のまま使いたい場合は，定義した関数を直接使うか，仮引数を分ける．`let` で定義した関数とトップレベルで定義した関数は，使用ごとに型を選ぶ．
 
@@ -421,6 +438,33 @@ h [|1,2|] [|10,20|]
 ```
 
 `h` では二つの関数が同じ `x` を捕捉する．各関数は `y` の全体を受け取り，関数内の算術で対応する成分を組にする．
+
+関数のテンソルでは，すべての制約を満たす具体化の中で，各関数に引数全体を渡せるものを優先する．そのような具体化がないときに，関数の成分と引数の成分を対応させる．この順序は成分の結果型を最小にする前に適用する．
+
+```text
+def ops := [|inc,inc|]
+ops [|1,2|]                      -- [|[|2,3|],[|2,3|]|]
+tensorShape (ops [|1,2,3|])      -- [2,3]
+def positive x := if x > 0 then True else False
+[|positive,positive|] [|1,-2|]    -- [|True,False|]
+[|(+),(+)|] [|1,2|] [|10,20|]   -- [|11,22|]
+```
+
+`inc` は `p=1` でベクトル全体を受け取れるので，関数ごとに一行ができる．`positive` は条件に一つの真偽値を要求する．加算のメソッドにはテンソルのインスタンスがない．この二例では同じ位置の成分を組にする．
+
+外微分 `d` は微分形式の係数を微分し，結果を反対称化する演算である．例えば `A = y dx + 3x dy` の係数を `[|y,3x|]` とし，偏微分のベクトル `[|∂x,∂y|]` の各関数に係数全体を渡すと，微分の方向を行，係数の位置を列とする行列 `[[0,3],[1,0]]` を得る．非対角成分の差 `3 − 1 = 2` が `dA` の係数である．同じ位置だけを組にすると二つの零しか得られない．
+
+一次式 `ax+by` を `(a,b)` とすれば，整数だけでこの例を実行できる．`dx` は組の第一成分，`dy` は第二成分を取り出す操作を成分ごとに行う．`m_1_2` は第 1 行第 2 列を表す．以下の `d` は外微分の係数を返す．
+
+```text
+def fst t := case t of Pair a b -> a
+def snd t := case t of Pair a b -> b
+def dx t := fst t
+def dy t := snd t
+def coeffs := [|(0,1),(3,0)|]
+def d cs := let m := [|dx,dy|] cs in m_1_2 - m_2_1
+d coeffs                            -- 2
+```
 
 ### 評価順と辞書
 
