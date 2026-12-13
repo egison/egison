@@ -196,7 +196,7 @@ def sum2 := mk 0                        -- 値の形でない．mk の先頭の�
 
 **全体として使う位置**を次のように定める．
 
-- **W1**: 関数の入力のうち，型に指数が明記された位置（`T^p`，`a^p`，`T^1`）に渡す実引数．定義済みの関数の型スキームの入力にも，受け取った関数の型の入力にも適用する．データの引数の内側の位置（リストの要素，フィールド）も同じに扱う．指数がどのように生じたかは問わない．
+- **W1**: 関数の入力のうち，型に指数が明記された位置（`T^p`，`a^p`，`T^1`）に渡す実引数．定義済みの関数の型スキームの入力にも，受け取った関数の型の入力にも適用する．データの引数の内側の位置（リストの要素，フィールド）も同じに扱う．指数がどのように生じたかは問わない．部分適用では，残りの入力について，関数を渡す前の型スキームに明記された指数を保つ．
 - **W2**: クラスの型変数を型とするメソッドの入力で，そのクラスがテンソル型のインスタンスを持つ場合．その制約を呼出し側に残している定義済みの関数の入力も同じに扱う（`same : {Eq a} a -> a -> Bool`）．
 - **W3**: テンソル構築式の成分と，添字を付ける対象．
 - **W4**: `x` がスカラーの場合にも（写像）を使う適用で，その写像に参加する入力に渡す実引数．「`x` がスカラーの場合」とは，ほかの入力の型を変えずに `x` の型だけをスカラーに替えた，規則が認める導出を指す．
@@ -205,7 +205,9 @@ def sum2 := mk 0                        -- 値の形でない．mk の先頭の�
 
 - `x` の値．
 - `x` に由来する値を成分ごとに渡した（写像）の結果．
-- `x` に由来する値を束縛した変数，それを枝の結果とする分岐，それをフィールドに持つデータとそこから取り出した値，それを型変数の入力で受け取ってそのまま返す関数の結果．
+- `x` に由来する値を束縛した変数，それを枝の結果とする分岐，それを格納したフィールドから取り出した値，それを型変数の入力で受け取ってそのまま返す関数の結果．
+
+データに格納した値には，その値が入った位置を対応させる．W1 の要求を伝えるのは対応する位置だけである．データ全体への要求は要素やフィールドには及ばない．
 
 ```text
 （L）ラムダ式 \x -> e の直接の仮引数 x にテンソル型 B^1（B はスカラーの型）を与えられるのは，
@@ -228,6 +230,7 @@ def sum2 := mk 0                        -- 値の形でない．mk の先頭の�
 ```text
 def ignore x := let v = x+1 in True      -- 和は使わない．Integer -> Bool
 def shapeNot b := tensorShape (not b)    -- W1．Bool^p -> [Integer]
+def konstT x := True                     -- a -> Bool
 def viaKonstT b := konstT (not b)        -- konstT の入力は型変数 a．Bool -> Bool
 def apply f x := f x                     -- W1（f の入力は a^p）．(a^p -> b^q) -> a^p -> b^q
 def isZero0 x := x == 0                  -- W2．Integer^p -> Bool
@@ -239,6 +242,27 @@ def guardApply k x := if k x then 1 else 0   -- (b)．(a -> Bool) -> a -> Intege
 def mapInc xs := case xs of              -- （F）．[Integer^p] -> [Integer^p]
   []        -> []
   x :: rest -> inc x :: mapInc rest
+```
+
+次の `always` では，`apply` に `konstT : a -> Bool` を渡した時点で，結果は `Bool` に決まる．第二引数には `apply` の型にある `p` が残る．したがって `inLine` と `byName` はどちらも和のベクトルを一度だけ渡す．`bare` では `konstT` 自体の入力が `a` なので，呼出し側が `bare` を持ち上げる．
+
+```text
+def always := apply konstT               -- a^p -> Bool
+def bare x := konstT (x + 1)             -- Integer -> Bool
+def inLine x := apply konstT (x + 1)     -- Integer^p -> Bool
+def byName x := always (x + 1)           -- Integer^p -> Bool
+bare [|1,2|]                             -- [|True,True|]
+inLine [|1,2|]                           -- True
+byName [|1,2|]                           -- True
+```
+
+リスト全体を調べる `listRank` では，W1 の要求が加算の結果に届かない．呼出し側が `listRank` を持ち上げ，`[2]` と `[3]` の階数を調べる．各要素を調べる `elementRanks` では，`map tensorRank` の入力が `[a^p]` なので，和のベクトル `[|2,3|]` がリストの一要素になり，その階数を一つ得る．
+
+```text
+def listRank x := tensorRank [x + 1]        -- Integer -> Integer
+def elementRanks x := map tensorRank [x+1]  -- Integer^p -> [Integer]
+listRank [|1,2|]                            -- [|0,0|]
+elementRanks [|1,2|]                        -- [1]
 ```
 
 一つの値を要求する構文（§4）の条件は，（L）で認められた型にも課す．`isZero x := if x > 0 then False else x == 0` では `x == 0` が W2 に当たるが，条件 `x > 0` が `Bool` を要求するので `x` は `Integer` になる．

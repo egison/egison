@@ -36,38 +36,26 @@ Egison の変更先は [FILE_MAPPING.md](FILE_MAPPING.md)，処理の流れは [
 
 共通型は `commonResultType`・`commonCollectionType`，組立ては `Core.normalizeTensorWHNF`，追加添字は `refTensorWithOverride`，内部の空の配列への参照は `emptyReference` が検査対象となる．実装後に回帰検査，数式処理の警告・エラー・実行時間，Lean の全検査と公理監査を行う．
 
-## 4. 宣言的な型付け規則に合わせる作業
+## 4. 宣言的な型付け規則と Lean の対応
 
-[宣言的な型付け規則](tensor-typing-rules.md)は，型推論の手続きを参照せずに，式に認める型と挿入を定める．2026-12-13 に，同書 §9 の三つの場合を，利用者の定義を組み込みの関数と同じに扱う形で確定した．Lean の推論器（type-tensor-mech `584ef6a7`）は，この三つの場合を規則どおりに扱う．同書 §9 の例と，その書き換え（部分適用の十通りの書き方など）は，type-tensor-mech の `tests/declarative_rules.py` で検査する．
+[宣言的な型付け規則](tensor-typing-rules.md)は，型推論の手続きを参照せずに，式に認める型と挿入を定める．Lean の [公開入口の検査](../../type-tensor-mech/tests/declarative_rules.py) は，指数を明記した入力，利用者が定義した関数の部分適用，受け取った関数に対するスカラーの要求を扱う．
 
-残る相違は，型スキームが型変数の入力に指数を明記しない二つの場合である．規則 §6 は，全体として使うフィールドと，全体として使う位置に渡した型変数の型の値に指数を明記する．推論器は次の定義で指数を表示しない．呼び出す側は表示された型に従うので，計算結果を渡したときの結果が，式を直接書いた場合と異なる．各項目は，推論器を規則に合わせて検査に例を加えた時点で削除する．以下の「現在」は推論器の動作である．
-
-**利用者の定義が型変数のフィールドを全体として使う場合**．組み込みの `map` を使う定義では指数が表示され，同じ計算を再帰とパターンで書いた定義では表示されない．
+リストを再帰的に処理する `myRanks` は，取り出した要素を `tensorRank` に渡すため，`map tensorRank` と同じ `[a^p] -> [Integer]` を持つ．`apply f x := f x` とすると，`viaApply := apply isScalar` は `apply` の第二引数の指数を保ち `a^p -> Bool` を持つ．
 
 ```text
-def ranks xs := map tensorRank xs          -- [a^p] -> [Integer]
-def myRanks xs := case xs of
-  []        -> []
-  x :: rest -> tensorRank x :: myRanks rest
-myRanks                                    -- 規則: [a^p] -> [Integer]          現在: [a] -> [Integer]
-def h x := myRanks [x + 1]                 -- 規則: Integer^p -> [Integer]      現在: Integer -> [Integer]
-h [|1,2|]                                  -- 規則: [1]                         現在: [|[0],[0]|]
-myRanks [[|1,2|] + 1]                      -- [1]（式を直接書いた場合）
+def myRanks := rec go -> \xs -> case xs of
+  Nil -> Nil
+  | Cons x rest -> Cons (tensorRank x) (go rest)
+def apply f x := f x
+def isScalar x := tensorRank x < 1
+def viaApply := apply isScalar
+
+def hRanks x := myRanks [x + 1]
+def hApply x := viaApply (x + 1)
+hRanks [|1,2|]                    -- [1]
+hApply [|1,2|]                    -- False
 ```
 
-データ型のフィールドでも同じである．`boxRank b := case b of Box u -> tensorRank u` は `Box a -> Integer`，`fstRank p := case p of Pair u w -> tensorRank u` は `Pair a b -> Integer` と表示される．`def h x := boxRank (Box (x + 1))` に `[|1,2|]` を渡すと，規則では `1`，現在は `[|0,0|]` になる．成分型が決まるフィールド（`mapInc` の `[Integer^p]`，`unboxInc` の `Box Integer^p`）では指数が表示され，この相違はない．
+[全体として使う位置の規則](tensor-typing-rules.md) の例では，`apply konstT` の入力にも同じ指数が残り，部分適用に名前を付けても結果は `True` になる．また，`listRank` のようにリスト全体を調べる場合と，`elementRanks` のように各要素を調べる場合を区別する．
 
-**`apply f x := f x` に関数を渡して得た定義**．渡した関数の入力の指数が，結果の型に表示されない．引数を明記して `def viaApply x := apply isScalar x` と書いても同じである．定義の中で `apply isScalar (x + 1)` と直接書いた場合は規則どおりに扱う．
-
-```text
-def isScalar x := tensorRank x < 1         -- a^p -> Bool
-def viaApply := apply isScalar             -- 規則: a^p -> Bool                 現在: a -> Bool
-def h x := viaApply (x + 1)                -- 規則: Integer^p -> Bool           現在: Integer -> Bool
-h [|1,2|]                                  -- 規則: False                       現在: [|True,True|]
-apply isScalar ([|1,2|] + 1)               -- False（式を直接書いた場合）
-```
-
-どちらの場合も，全体として使うという情報は，保存した型そのものではなく，型の等式と変換位置の側にだけ残る．型の表示は，型変数に指数を書くかどうかを保存した型に書かれた指数から決めるので，この二つの場合に指数が表示されない．
-
-**主要型の証明**．推論が停止すること，推論が成功するのは規則が型を認める場合に限ること，推論した型スキームが主要であることを，宣言的な型付け規則に対して示す．規則の W1〜W4 のほかに推論が入力に指数を残す理由がないことも，この証明で確かめる．
-
+**主要型の証明**．[型変数の入力に現れる指数](../../type-tensor-mech/docs/details.md#型変数の入力に現れる指数)について，保存した記録から指数を求める規則との一致と，制約の順序に依存しないことを示した．ソースの式に対する W1〜W4 とその記録との対応が残る．式全体について，推論の停止性，宣言的な規則と推論による受理の同値性，推論した型が認められるすべての型を過不足なく表すことを示す．

@@ -247,6 +247,8 @@ singleNext x := mapInc [x + 1]             -- Integer^p -> [Integer^p]
 singleNext [|1,2|]                         -- [[|3,4|]]
 ```
 
+部分適用に名前を付けても，残りの入力には元の引数列の指数を保つ．`konstT x := True` が `a -> Bool` でも，`apply konstT` は `a^p -> Bool` である．また，リスト全体を受け取る `tensorRank` と各要素を全体として受け取る `map tensorRank` は，それぞれ異なる位置に指数を持つ．[全体として使う位置の規則と例](tensor-typing-rules.md) に，どこで加算を持ち上げるかを示す．
+
 受け取った関数の入力にも同じ規則を使う．`hIf` の引数を計算結果に替えると，`k` の入力は成分型が `Integer` に決まり，指数は決まらない．このとき `x` の和は全体として `k` に渡せる．
 
 ```text
