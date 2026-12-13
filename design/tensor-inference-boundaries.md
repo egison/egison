@@ -38,37 +38,36 @@ Egison の変更先は [FILE_MAPPING.md](FILE_MAPPING.md)，処理の流れは [
 
 ## 4. 宣言的な型付け規則に合わせる作業
 
-[宣言的な型付け規則](tensor-typing-rules.md)は，型推論の手続きを参照せずに，式に認める型と挿入を定める．2026-12-13 に，同書 §9 の三つの場合を，利用者の定義を組み込みの関数と同じに扱う形で確定した．Lean の推論器（type-tensor-mech `bc01dea2`）の動作は，この三つの場合に規則と異なる．各項目は，推論器を規則に合わせて検査に例を加えた時点で削除する．以下の「現在」は推論器の動作である．
+[宣言的な型付け規則](tensor-typing-rules.md)は，型推論の手続きを参照せずに，式に認める型と挿入を定める．2026-12-13 に，同書 §9 の三つの場合を，利用者の定義を組み込みの関数と同じに扱う形で確定した．Lean の推論器（type-tensor-mech `584ef6a7`）は，この三つの場合を規則どおりに扱う．同書 §9 の例と，その書き換え（部分適用の十通りの書き方など）は，type-tensor-mech の `tests/declarative_rules.py` で検査する．
 
-**指数を明記した入力に計算結果を渡す場合**（規則 §9.1）．指数が受け取った関数の型の書き方やフィールドの持ち上げに由来すると，計算を持ち上げて全体を渡す代わりに，呼び出す側の定義全体を持ち上げる．
+残る相違は，型スキームが型変数の入力に指数を明記しない二つの場合である．規則 §6 は，全体として使うフィールドと，全体として使う位置に渡した型変数の型の値に指数を明記する．推論器は次の定義で指数を表示しない．呼び出す側は表示された型に従うので，計算結果を渡したときの結果が，式を直接書いた場合と異なる．各項目は，推論器を規則に合わせて検査に例を加えた時点で削除する．以下の「現在」は推論器の動作である．
 
-```text
-def composed := compose tensorRank inc     -- Integer^p -> Integer
-def h2 x := composed (x + 1)               -- 規則: Integer^p -> Integer        現在: Integer -> Integer
-h2 [|1,2|]                                 -- 規則: 1                           現在: [|0,0|]
-def h4 x := mapInc [x + 1]                 -- 規則: Integer^p -> [Integer^p]    現在: Integer -> [Integer]
-h4 [|1,2|]                                 -- 規則: [[|3,4|]]                   現在: [|[3],[4]|]
-```
-
-同じ違いが次の式にもある．`apply tensorRank (x + 1)`，`step inc (x + 1)`，`discard inc (x + 1)`，`def d := discard inc` に対する `d (x + 1)`，`map`・`foldl` と同じ型を持つ再帰的な定義に渡す `[x + 1]`．また `def viaApply := apply isScalar` は `a -> Bool` と表示され，`isScalar` の `a^p` が残らない．フィールドを `tensorRank` に渡す `fstRank p := case p of Pair u w -> tensorRank u` も `Pair a b -> Integer` と表示され，フィールドの指数が明記されない．
-
-**利用者の定義した関数の部分適用**（規則 §9.2）．`foldl` と同じ型を持つ再帰的な定義 `myFold` に対する `def sumB := myFold (+) 0`，および `def addTo acc xs := foldl (+) acc xs` に対する `def sum := addTo 0` は，使用ごとに具体化されない．
+**利用者の定義が型変数のフィールドを全体として使う場合**．組み込みの `map` を使う定義では指数が表示され，同じ計算を再帰とパターンで書いた定義では表示されない．
 
 ```text
-(if sumB [1,2] < 5 then 1 else 0, sumB [[|1,2|]])   -- 規則: (1,[|1,2|])   現在: 型エラー
+def ranks xs := map tensorRank xs          -- [a^p] -> [Integer]
+def myRanks xs := case xs of
+  []        -> []
+  x :: rest -> tensorRank x :: myRanks rest
+myRanks                                    -- 規則: [a^p] -> [Integer]          現在: [a] -> [Integer]
+def h x := myRanks [x + 1]                 -- 規則: Integer^p -> [Integer]      現在: Integer -> [Integer]
+h [|1,2|]                                  -- 規則: [1]                         現在: [|[0],[0]|]
+myRanks [[|1,2|] + 1]                      -- [1]（式を直接書いた場合）
 ```
 
-**結果が一つの値に決まる受け取った関数に値を渡す場合**（規則 §9.3）．その場で適用するラムダ式の仮引数は規則どおりに扱われ，定義の仮引数はスカラーになる．
+データ型のフィールドでも同じである．`boxRank b := case b of Box u -> tensorRank u` は `Box a -> Integer`，`fstRank p := case p of Pair u w -> tensorRank u` は `Pair a b -> Integer` と表示される．`def h x := boxRank (Box (x + 1))` に `[|1,2|]` を渡すと，規則では `1`，現在は `[|0,0|]` になる．成分型が決まるフィールド（`mapInc` の `[Integer^p]`，`unboxInc` の `Box Integer^p`）では指数が表示され，この相違はない．
+
+**`apply f x := f x` に関数を渡して得た定義**．渡した関数の入力の指数が，結果の型に表示されない．引数を明記して `def viaApply x := apply isScalar x` と書いても同じである．定義の中で `apply isScalar (x + 1)` と直接書いた場合は規則どおりに扱う．
 
 ```text
-def g13 k x := if k 0 then k (x + 1) else False
-g13 : 規則: (Integer^p -> Bool) -> Integer^p -> Bool    現在: (Integer -> Bool) -> Integer -> Bool
-g13 isScalar [|0,5|]     -- 規則: False   現在: [|True,True|]
-def hc x k := if k (x + 1) > 0 then 1 else 0
-hc [|1,-2|] (\t -> length (tensorShape t))   -- 規則: 1   現在: [|0,0|]
+def isScalar x := tensorRank x < 1         -- a^p -> Bool
+def viaApply := apply isScalar             -- 規則: a^p -> Bool                 現在: a -> Bool
+def h x := viaApply (x + 1)                -- 規則: Integer^p -> Bool           現在: Integer -> Bool
+h [|1,2|]                                  -- 規則: False                       現在: [|True,True|]
+apply isScalar ([|1,2|] + 1)               -- False（式を直接書いた場合）
 ```
 
-`def gdirect k x := if k x then x + 1 else x` のように，受け取った関数に仮引数をそのまま渡し，別の位置でその仮引数に算術を使う定義も，現在はスカラー入力になる．
+どちらの場合も，全体として使うという情報は，保存した型そのものではなく，型の等式と変換位置の側にだけ残る．型の表示は，型変数に指数を書くかどうかを保存した型に書かれた指数から決めるので，この二つの場合に指数が表示されない．
 
 **主要型の証明**．推論が停止すること，推論が成功するのは規則が型を認める場合に限ること，推論した型スキームが主要であることを，宣言的な型付け規則に対して示す．規則の W1〜W4 のほかに推論が入力に指数を残す理由がないことも，この証明で確かめる．
 
