@@ -197,6 +197,8 @@ def sum2 := mk 0                        -- 値の形でない．mk の先頭の�
 
 仮引数の成分型と指数の制約を一緒に集める．一つの値が必要な構文やフィールドが指数を固定しない限り，演算の入力で許される指数をすべて残す．例えば `x + 1` では，入力 `x` が `Integer^p` なら，結果は `Integer^(p∨0) = Integer^p` である．結果の形状を調べても，リストに格納しても，捨てても，この関係は同じである．`tensorShape` や `tensorRank` から内側へ持ち上げの要求を伝える必要はない．受け取る位置が `T^1` でも，包含で渡せれば渡す式の指数を 1 に固定しない．例えば `data Whole := Whole Integer^1` に対して `pack x := (x, Whole x)` の型は `Integer^p -> Pair Integer^p Whole` となる．
 
+`tensorCells : a^p -> [a]` は成分を並べる．`contract : a^p -> [a^p]` は上下両方の印が付いた軸に沿って切り出した値を並べる．ほかの軸が残りうるので，入力の指数を各要素にも使う．`contractWith : (a^p -> a^p -> a^p) -> a^p -> a^p` は同じ型の値を順にまとめる．例えば `\x -> contract (x+1)` の型は `Integer^p -> [Integer^p]` である．`contractWith (+) 3` は `Integer` となるが，`contractWith (\x y -> [|10,20|]) 3` は渡した関数の結果に合わせて `Integer^1` となる．どちらも値は `3` である．
+
 `if` は条件に一つの `Bool`，範囲は両端に一つずつの `Integer`，`case` は照合対象に一つのデータ値を要求する．要求は別名と分岐の両枝を通じて制約に加える．例えば `if not b then …` では否定の結果の指数が 0 なので `b : Bool` である．`tensorShape (not b)` と `konstT (not b)` ではともに `b : Bool^p` が残る．
 
 リストの型 `[Integer^p]^q` の `p` は一要素の指数，`q` はリスト自体の指数である．指数は 0 か 1 で，1 はテンソルも受け取れることを表す．`case xs of …` でリストを分解する再帰版 `mapInc` は一つのリストを要求するので `q=0` となる．`map inc` はリストのテンソルなら各リストに `map` を適用できる．この選択を部分適用にも残す．

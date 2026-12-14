@@ -40,7 +40,15 @@ inc         : Integer^p -> Integer^p
 ignore      : Integer^p -> Bool
 tensorShape : a^p -> [Integer]
 tensorRank  : a^p -> Integer
-contract    : a^1 -> [a^1]
+tensorCells : a^p -> [a]
+tensorIndices : a^p -> [TensorIndex]
+dfOrder     : a^p -> Integer
+sameIndexedShape, sameTensorLayout : a^p -> a^q -> Bool
+flipIndices : a^p -> a^p
+transpose   : [Symbol] -> a^p -> a^p
+subrefs, suprefs, subrefs!, suprefs! : a^p -> [b] -> a^p
+contract    : a^p -> [a^p]
+contractWith : (a^p -> a^p -> a^p) -> a^p -> a^p
 generateTensor : ([Integer] -> a) -> [Integer] -> a^1
 id          : a -> a
 map         : (a^p -> b^q) -> [a^p] -> [b^q]
@@ -554,13 +562,21 @@ def sizes xs := tensorShape (length xs)
 単独の値や返り値の最も外側について，推論された `T^p` または `T^1` を `T` と書いて階数0を表明できる．返り値では呼出しごとに組立て前，適用式では組立て後に検査する．失敗は規定の階数エラーであり，このエラーが起きないためには利用者の表明が正しいことを仮定する．
 
 ```text
-contract : a^1 -> [a^1]
-contractWith : (a^1 -> a^1 -> a^1) -> a^1 -> a^1
-dot u v := contractWith (+) (u * v)
--- {AddSemigroup a, MulSemigroup a} a^1 -> a^1 -> a^1
-dot 2 3                      -- 6
-dot [|1,2|]~i [|10,20|]_i    -- 50
+contract     : a^p -> [a^p]
+contractWith : (a^p -> a^p -> a^p) -> a^p -> a^p
+def c := contractWith (+)    -- {AddSemigroup a} a^p -> a^p
+c 3                          -- 3 : Integer
+c [|[|1,2|],[|7,8|]|]~_i     -- [|8,10|] : Integer^1
+
+def dot u v := contractWith (+) (u * v)
+-- {AddSemigroup a, MulSemigroup a} a^p -> a^q -> a^(p∨q)
+dot 2 3                      -- 6 : Integer
+dot [|1,2|]~i [|10,20|]_i    -- 50 : Integer^1
 ```
+
+`contract t` は，上下両方の印が付いた軸（`~_i` など）の位置を固定して切り出した値をリストにする．該当する軸がなければ `[t]` を返す．`contractWith f t` は先頭の値を初期値として，残りを左から順に `f` でまとめる．切り出した値も途中の結果も次の累積値になるため，これらの型は同じ指数を共有する．
+
+部分適用 `c` の指数は使用ごとに決まる．`c 3` は加算を行わず，行列の例では二つの行を `tensorMap2 (+)` で足す．`dot` では積の指数 `p∨q` を縮約でも保つ．型には添字名や上下の印を記録しないため，ベクトルの内積は値が整数でも型は `Integer^1` になる．
 
 テンソルの構築では，成分を全体として受け取り，外側の形状 `S` と共通する内側の形状 `R` を `S ++ R` に結合する．成分の形状と添字列の不一致は実行時エラーであり，それを避けるために外側の写像へ変更しない．リスト内部はたどらない．公開する軸長は正整数，空の形状 `[]` は階数0である．組立てと添字の処理を終えた配列の成分が一つなら，その成分自身を返す．`tensorShape [|10|]` は `[]` であり，`[|10|] == 10` と `10 == [|10|]` はともに `True` になる．複数の成分を持つ形状 `[1,2]` や `[2,1]` の軸は保持する．`[|[1,2],[3]|]` はリストを成分とするテンソルである．
 
