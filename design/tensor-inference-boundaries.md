@@ -64,9 +64,9 @@ hApply [|1,2|]                    -- False
 
 Egison 本体の [外微分の例](../sample/math/geometry/exterior-derivative.egi) は `!(flip ∂/∂) params X` と書いて二つの軸を区別する．[Lean の検査](../../type-tensor-mech/tests/declarative_rules.py)では，一次式 `ax+by` を `(a,b)` として，二つの偏微分をそれぞれ組の第一成分と第二成分を取り出す関数で表す．両方の軸を保つと `A = y dx + 3x dy` の外微分の係数は `3 − 1 = 2` となる．Egison 本体には関数のベクトルを直接適用した結果を一つのテンソルとしてまとめ，`tensorShape` にも二軸を反映する実装が必要である．
 
-### 部分適用と高階関数で照合が必要な例
+### 部分適用と高階関数の検査
 
-以下は仕様が要求する結果と Lean の推論結果が一致しない例である．
+[Lean の回帰テスト](../../type-tensor-mech/tests/declarative_rules.py)では，次の例の型，値，型エラーを公開入口から検査する．
 
 **クラス制約のある部分適用．** `probe` の二つの実装は同じ関数適用を行う．
 
@@ -81,7 +81,7 @@ def e x k := probe x k
 def v := [|1,-2|]
 ```
 
-`e v` がベクトルを受け取れるので，次の引数には `Integer^1 -> Integer` が必要である．`e v inc` と `let s = e v in s inc` はともに型エラーになるべきである．Lean は前者だけを受理し，整数のインスタンスを各成分に適用して `[|2,-1|]` を返す．`tensorRank` を渡すと両方とも `1` を返す．
+`e v` ではベクトルを丸ごと渡せるので，次の引数には `Integer^1 -> Integer` が必要である．`e v inc` と `let s = e v in s inc` はともに型エラーになる．`tensorRank` を渡すと両方とも `1` を返す．各成分に `inc` を適用する場合は `tensorMap (\x -> e x inc) v` と書くと `[|2,-1|]` を得る．
 
 **関数を渡すときの写像の選択．** `testNot` の条件節はスカラーを要求する．`via` をベクトルに適用すると，その成分を `testNot` に渡せる．
 
@@ -91,7 +91,7 @@ def via b := testNot b
 def v := [|True,False|]
 ```
 
-Lean は `via` に `Bool^p -> Integer^p` を与え，`via v` は `[|0,1|]` を返す．`map testNot [v]` は `[[|0,1|]]` を返すが，`map via [v]` は拒否される．`map` に渡すときも，`via` の指数を `p=1` として本体で `testNot` を成分ごとに適用すればよい．Lean では型の制約を満たす候補はあるが，すべての成功候補に含まれる挿入位置の集合では制約を満たせず，選択に失敗する．
+`via : Bool^p -> Integer^p` であり，`via v` は `[|0,1|]` を返す．`map testNot [v]` は `tensorMap testNot` を渡し，`map via [v]` は `p=1` の `via` を渡す．後者では `via` の中で `testNot` を成分ごとに呼ぶ．どちらも `tensorMap` を一か所だけに挿入し，`[[|0,1|]]` を返す．利用者が再帰で定義した `myMap` でも同じである．
 
 **使わない別名と形状．** `hcK` と `vec` は[引数の順番の例](tensor-types.md#引数の順番と部分適用)の定義を使う．
 
@@ -101,7 +101,7 @@ tensorShape ([|f,f|] vec)
 let unused = f in tensorShape ([|f,f|] vec)
 ```
 
-どちらも `f` の型は `Integer^p -> Integer^p` である．各関数がベクトル全体を受け取れるため，規則では両方とも `[2,2]` になる．Lean は上から順に `[2]` と `[2,2]` を返す．また，`map f [vec]` は拒否されるが，`let unused = f in map f [vec]` は `[[|1,0|]]` を返す．使わない関数の別名を付けても，型検査の結果と成分の対応は保つ必要がある．
+`f : Integer^p -> Integer^p` の二つの関数がそれぞれベクトル全体を受け取り，結果の形状はどちらも `[2,2]` となる．関数が二つで入力が三成分なら `[2,3]` となる．`map f [vec]` と `let unused = f in map f [vec]` はどちらも `[[|1,0|]]` を返す．
 
 ### 証明の範囲
 
