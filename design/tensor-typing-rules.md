@@ -19,10 +19,10 @@
 
 型の一番外側に付く指数を**外側の指数**と呼ぶ．指数変数にすべて値を与えた型について，入力を二つに分ける．
 
-- **スカラー入力**: 外側の指数が 0 で，型変数でない型（`Integer`，`[a]`，`A -> B` など）．
+- **スカラー入力**: 外側の指数が 0 の型（`a`，`Integer`，`[a]`，`A -> B` など）．
 - **テンソル全体を受け取る入力**: 外側の指数が 1 の型（`Integer^1` など）．
 
-入力の型変数 `a` にはテンソル型も代入できる．`a^p` の `p` は入力と結果や別の引数の指数の関係を明示する．`id : a -> a` は与えられた型をそのまま返し，`inc : Integer^p -> Integer^p` は各整数に 1 を足す．
+型変数 `a` は外側の指数が 0 の型を表し，`a^0` と同じ意味を持つ．例えば `Integer` と `[Integer^1]` はどちらも `a` に代入できる．整数ベクトルは `a^p` で `a = Integer`，`p = 1` と表す． `id : a^p -> a^p` は与えられた型をそのまま返し，`inc : Integer^p -> Integer^p` は各整数に 1 を足す．
 
 階数0の包含 `S ⪯ T` は，式も値も変えずに `S` の値を `T` の値として渡せることを表す．
 
@@ -70,11 +70,11 @@ x : ∀ā p̄. K ⇒ T ∈ Γ    θ は ā に型，p̄ に指数を与える   
 Γ ⊢ f e : (A2, …, Ak) -> R ⇝ f' e'          （k = 1 なら型は R）
 ```
 
-`θK` のクラス制約は，その型のインスタンスと前提から導けるか，呼出し側に残せる制約でなければならない（仕様 §4）．型変数にはテンソル型も代入できる．（適用）は実引数を包含で渡すだけで，何も挿入しない．`x[θ]` は，定義から一度だけ生成した共有本体に，`θ` に応じた辞書を渡した式である．
+`θK` のクラス制約は，その型のインスタンスと前提から導けるか，呼出し側に残せる制約でなければならない（仕様 §4）．型変数には外側の指数が 0 の型を，指数変数には 0 または 1 を代入する．（適用）は実引数を包含で渡すだけで，何も挿入しない．`x[θ]` は，定義から一度だけ生成した共有本体に，`θ` に応じた辞書を渡した式である．
 
 ```text
-id [|1,2|]            -- a = Integer^1．[|1,2|]
-[|1,2|] == [|1,3|]    -- a = Integer^1．Eq (Integer^1) が導ける．False
+id [|1,2|]            -- a = Integer, p = 1．[|1,2|]
+[|1,2|] == [|1,3|]    -- a = Integer, p = 1．Eq (Integer^1) が導ける．False
 1 == [|1,2|]          -- 1 を階数0の包含で渡す．False
 ```
 
@@ -153,11 +153,11 @@ if [|1,2|] < 3 then 1 else 0          -- 条件が Bool^1 になる．型エラ�
 Γ ⊢ [| e1, …, en |] : T^1 ⇝ [| e1', …, en' |]
 ```
 
-`tensorMap : (a -> b) -> a^p -> b^p` と `tensorMap2 : (a -> b -> c) -> a^p -> b^q -> c^(p∨q)` は入力の指数を結果に反映する．例えば `tensorMap inc 1` の型は `Integer`，`tensorMap inc [|1,2|]` の型は `Integer^1` である．
+`tensorMap : (a -> b^q) -> a^p -> b^(p∨q)` と `tensorMap2 : (a -> b -> c^r) -> a^p -> b^q -> c^(p∨q∨r)` は成分ごとの返り値の指数も含む．`tensorMap` に渡す関数はスカラー `a` を受け取り，独立な指数を持つ `b^q` を返す．`tensorMap tensorRank [|10,20|]` は `p=1,q=0` で `[|0,0|]`，`tensorMap (\x -> [|x,x|]) 3` は `p=0,q=1` で `[|3,3|]` になる．`tensorMap2` でも両入力と成分ごとの返り値の指数の論理和を取る．
 
 ### 型注釈
 
-型注釈は検査だけを行い，導出を変えない（仕様 §7）．クラス制約と結果を含む型変数の全出現が一つの独立な指数を共有する場合には，その変数のすべての出現に指数を付けても，すべてから省いてもよい．型変数の名前を揃えて通常の型構造と変数の共有が一致するなら，注釈の検査後も推論した制約を保つ．`id : a -> a` と `id : a^p -> a^p` は同じ型を表す．`{Eq a^p} a^p -> a^p -> Bool` でも制約と両入力の指数をまとめて省ける．`tensorCells : a^p -> [a]` は入力と成分を区別するため，指数を省けない．
+型注釈は検査だけを行い，導出を変えない（仕様 §7）．注釈でも `a` は `a^0` を意味する．推論された `id : a^p -> a^p` に対して `(id : a -> a)` はテンソルの入力を失うため拒否する．`(id : Integer^p -> Integer^p)` は成分型を具体化しても入力と結果の指数を保つ．`tensorCells : a^p -> [a]` は入力と成分を区別する．
 
 ## 5. 束縛と一般化
 
@@ -213,7 +213,7 @@ def sum2 := mk 0                        -- 値の形でない．mk の先頭の�
 ```text
 def ignore x := let v = x+1 in True      -- Integer^p -> Bool
 def shapeNot b := tensorShape (not b)    -- Bool^p -> [Integer]
-def konstT x := True                     -- a -> Bool
+def konstT x := True                     -- a^p -> Bool
 def viaKonstT b := konstT (not b)        -- Bool^p -> Bool
 def apply f x := f x                     -- (a^p -> b^q) -> a^p -> b^q
 def isZero0 x := x == 0                  -- Integer^p -> Bool
@@ -221,7 +221,7 @@ def rows x := [|x, x+10|]                -- Integer^p -> Integer^1
 def addVec x := x + [|10,20|]            -- Integer^p -> Integer^1
 def plus x y := x + y                    -- {AddSemigroup a} a^p -> a^q -> a^(p∨q)
 def keep0 x := if True then x else 0     -- Integer^p -> Integer^p
-def guardApply k x := if k x then 1 else 0   -- (a -> Bool) -> a -> Integer
+def guardApply k x := if k x then 1 else 0   -- (a^p -> Bool) -> a^p -> Integer
 def mapInc xs := case xs of              -- [Integer^p] -> [Integer^p]
   []        -> []
   x :: rest -> inc x :: mapInc rest

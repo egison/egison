@@ -6,7 +6,7 @@
 
 テンソルの軸の本数を階数，軸長の列を形状と呼ぶ．スカラーの形状は `[]` である．条件付きテンソル型 `T^p` は，指数が 0 なら `T`，1 なら `T` の成分を持つ任意の階数のテンソルを表す．階数0の包含により `T` の値を式も値も変えずに `T^1` として渡せる．関数の入力では包含の向きが逆になる．例えば `Integer^1 -> Bool` は整数も受け取れる．
 
-指数には 0，1，変数，論理和・論理積・否定を使う．同じ変数の出現は同じ選択を共有し，`(T^p)^q = T^(p∨q)` とする．`[a^p]` の指数は要素，`[a]^p` の指数はリスト全体に付く．型変数 `a` 自体にテンソル型を代入できるため，`a^0 = a` はスカラーに限定されない．`a^p` はさらに，入力の指数 `p` と他の入出力の指数との関係を表せる（§4）．この違いは定義の本体から推論する．注釈でも指数の共有関係を保つ．結果やクラス制約を含む型変数の全出現に共通する独立な指数は省略できる（§7）．
+指数には 0，1，変数，論理和・論理積・否定を使う．同じ変数の出現は同じ選択を共有し，`(T^p)^q = T^(p∨q)` とする．`[a^p]` の指数は要素，`[a]^p` の指数はリスト全体に付く．型変数 `a` は外側の指数が 0 の型を表し，`a^0` と同じ意味を持つ．例えば `Integer` と `[Integer^1]` はどちらも `a` に代入できる．整数ベクトルは `a^p` で `a = Integer`，`p = 1` と表す．
 
 ### 関数型の引数列
 
@@ -41,25 +41,27 @@ ignore      : Integer^p -> Bool
 tensorShape : a^p -> [Integer]
 tensorRank  : a^p -> Integer
 tensorCells : a^p -> [a]
+tensorMap   : (a -> b^q) -> a^p -> b^(p∨q)
+tensorMap2  : (a -> b -> c^r) -> a^p -> b^q -> c^(p∨q∨r)
 tensorIndices : a^p -> [TensorIndex]
 dfOrder     : a^p -> Integer
 sameIndexedShape, sameTensorLayout : a^p -> a^q -> Bool
 flipIndices : a^p -> a^p
 transpose   : [Symbol] -> a^p -> a^p
-subrefs, suprefs, subrefs!, suprefs! : a^p -> [b] -> a^p
+subrefs, suprefs, subrefs!, suprefs! : a^p -> [b^q] -> a^p
 contract    : a^p -> [a^p]
 contractWith : (a^p -> a^p -> a^p) -> a^p -> a^p
-generateTensor : ([Integer] -> a) -> [Integer] -> a^1
-id          : a -> a
+generateTensor : ([Integer] -> a^p) -> [Integer] -> a^1
+id          : a^p -> a^p
 map         : (a^p -> b^q) -> [a^p] -> [b^q]
-filter      : (a -> Bool) -> [a] -> [a]
-zip         : [a] -> [b] -> [(a, b)]
+filter      : (a^p -> Bool) -> [a^p] -> [a^p]
+zip         : [a^p] -> [b^q] -> [(a^p, b^q)]
 mapInc      : [Integer^p] -> [Integer^p]
 foldl       : (b^p -> a^q -> b^p) -> b^p -> [a^q] -> b^p
 sum         : [Integer^p]^q -> Integer^(p∨q)
 discard     : (a^p -> b^q) -> a^p -> Bool
-length      : [a] -> Integer
-(==)        : {Eq a} a -> a -> Bool
+length      : [a^p] -> Integer
+(==)        : {Eq a^p} a^p -> a^p -> Bool
 pred1       : Integer^p -> Bool
 gp          : (Integer^p -> b^q) -> [Integer^p]^r -> ([b^q]^r, b^q)
 twin        : (Integer^1 -> b^q) -> (b^q, b^q)
@@ -80,7 +82,7 @@ map inc [[|1,2|]]
   -- [[|2,3|]] : [Integer^1]
 ```
 
-最初の例では `a = Integer^1` とすればよい．加算には整数テンソルのインスタンスがないので整数の加算を使う．最後の例ではリストの要素型が `Integer^1` である．`inc` は指数を 1 に具体化して渡す．成分をたどるのは `inc` の本体の加算である．関数やリストのテンソルが `map` 自身の入力に来たときは，`map` 全体を持ち上げる．
+最初の例では `a = Integer`，`p = 1` とすればよい．加算には整数テンソルのインスタンスがないので整数の加算を使う．最後の例ではリストの要素型が `Integer^1` である．`inc` は指数を 1 に具体化して渡す．成分をたどるのは `inc` の本体の加算である．関数やリストのテンソルが `map` 自身の入力に来たときは，`map` 全体を持ち上げる．
 
 ```text
 map [|inc, inc|] [1,2]
@@ -114,7 +116,7 @@ discard [|inc, inc|] 1
 
 ### 等値比較とインスタンスの選択
 
-`instance {Eq a^0} Eq (a^1)` はテンソルの成分型について等値比較を要求する．`a^0` は，頭部 `Eq (a^1)` を照合して得た成分型 `a` である．形状と添字をそろえて比較できることを確認し，対応する全成分が等しければ真を返す．`same x y := x == y` の制約は比較する型そのものに残り，型は `{Eq a} a -> a -> Bool` になる．
+`instance {Eq a^0} Eq (a^1)` はテンソルの成分型について等値比較を要求する．`a^0` は，頭部 `Eq (a^1)` を照合して得た成分型 `a` である．形状と添字をそろえて比較できることを確認し，対応する全成分が等しければ真を返す．`same x y := x == y` の制約は比較する型そのものに残り，型は `{Eq a^p} a^p -> a^p -> Bool` になる．
 
 ```text
 [|1,2|] == [|1,3|]                     -- False
@@ -142,7 +144,11 @@ f [|1,2|] [|0,1|]             -- False
 tensorMap2 f [|1,2|] [|0,1|]  -- [|True,False|]
 ```
 
-インスタンスは正規化した型で頭部と前提を照合する．頭部の `a` が `a^1` の中だけに現れるときは，照合対象の外側の指数を外して成分型を束縛する．一方，`Pair a a^1` の最初の `a` には型全体を束縛する．`a = Integer^1` なら二つ目も `(Integer^1)^1 = Integer^1` となる．重複する頭部を拒否する．継承したメソッドを含め，どのメソッドでも型にクラス引数の外側の指数が残る場合に限りテンソルインスタンスを許す．`a^1 -> Bool` では区別が消え，`a^1 -> a` なら結果で区別できる．
+インスタンスの頭部と前提は正規化した型で照合する．`Pair a a^1` の第1フィールドはスカラー型である．`Pair a^p a^1` なら `Pair Integer^1 Integer^1` にも合致する．`[a]` を頭部とする宣言も，要素にテンソルを許す場合は `[a^p]` と書く．重複する頭部を拒否する．
+
+クラス宣言とデータ型宣言の仮引数には，渡された型引数全体を当てはめる．例えば `data Box a := Box a` のフィールドには `Box Integer^1` なら `Integer^1` が入る．構築子の推論型は `a^p -> Box a^p` である．
+
+継承したメソッドを含め，どのメソッドでも型にクラス引数の外側の指数が残る場合に限りテンソルインスタンスを許す．クラスの仮引数を `U` と書くと，`U^1 -> Bool` では区別が消え，`U^1 -> U` なら結果で区別できる．
 
 ```text
 class Score a where
@@ -155,12 +161,12 @@ score 0           -- 1
 score [|1,2|]     -- 2
 ```
 
-`score : {Score a} a -> Integer` の実装は引数の静的な型で選ぶ．動作保存の定理は，包含により同じ値を渡せる実装が，部分適用を含め同じ観測結果を与えると仮定する．この例の二つの実装はどちらも階数0で 1 を返す．この一致は型検査からは導けない．
+`score : {Score a^p} a^p -> Integer` の実装は引数の静的な型で選ぶ．動作保存の定理は，包含により同じ値を渡せる実装が，部分適用を含め同じ観測結果を与えると仮定する．この例の二つの実装はどちらも階数0で 1 を返す．この一致は型検査からは導けない．
 
 ### 直接の仮引数とデータのフィールド
 
 ```text
-def konstT x := True                     -- a -> Bool
+def konstT x := True                     -- a^p -> Bool
 def viaKonstT b := konstT (not b)         -- Bool^p -> Bool
 def isScalar x := tensorRank x < 1        -- a^p -> Bool
 def viaIs b := isScalar (not b)           -- Bool^p -> Bool
@@ -202,7 +208,7 @@ def filter pred xs := case xs of
   x :: rest -> if pred x then x :: filter pred rest else filter pred rest
 ```
 
-`map` は結果をリストに格納するので `(a^p -> b^q) -> [a^p] -> [b^q]` となる．`filter` は一つの真偽値で各要素を残すか決めるので `(a -> Bool) -> [a] -> [a]` となる．`a` にテンソル型を代入した場合も，述語は要素全体について一つの真偽値を返す必要がある．
+`map` は結果をリストに格納するので `(a^p -> b^q) -> [a^p] -> [b^q]` となる．`filter` は一つの真偽値で各要素を残すか決めるので `(a^p -> Bool) -> [a^p] -> [a^p]` となる．`p = 1` としてテンソルの要素を渡す場合も，述語は要素全体について一つの真偽値を返す必要がある．
 
 ```text
 def mapInc xs := case xs of
@@ -249,8 +255,8 @@ addVec : Integer^p -> Integer^1
 addVec 5                 -- [|15,25|]
 addVec [|1,2|]           -- [|11,22|]
 
-hIf x k := if k x > 0 then 1 else 0             -- k の結果は Integer なので，k の入力は型変数 a
-hIf : a -> (a -> Integer) -> Integer
+hIf x k := if k x > 0 then 1 else 0             -- k の入力と x で指数を共有する
+hIf : a^p -> (a^p -> Integer) -> Integer
 hIf [|1,-2|] inc                                -- 型エラー
 tensorMap (\x -> hIf x inc) [|1,-2|]            -- [|1,0|]
 hIf [|1,-2|] (\t -> length (tensorShape t))     -- 1
@@ -270,7 +276,7 @@ singleNext x := mapInc [x + 1]             -- Integer^p -> [Integer^p]
 singleNext [|1,2|]                         -- [[|3,4|]]
 ```
 
-部分適用に名前を付けても，残りの入力には元の引数列の指数を保つ．`konstT x := True` が `a -> Bool` でも，`apply konstT` は `a^p -> Bool` である．ここでは `p` が独立なので，どちらの関数にも `a -> Bool` と `a^p -> Bool` の両方の注釈が使える．また，リスト全体を受け取る `tensorRank` と各要素を全体として受け取る `map tensorRank` は，それぞれ異なる位置に指数を持つ．[全体として使う位置の規則と例](tensor-typing-rules.md) に，どこで加算を持ち上げるかを示す．
+部分適用に名前を付けても，残りの入力には元の引数列の指数を保つ．`konstT x := True` と `apply konstT` はともに `a^p -> Bool` である．どちらも `p` を省いた注釈は拒否する．また，リスト全体を受け取る `tensorRank` と各要素を全体として受け取る `map tensorRank` は，それぞれ異なる位置に指数を持つ．[全体として使う位置の規則と例](tensor-typing-rules.md) に，どこで加算を持ち上げるかを示す．
 
 ### 引数の順番と部分適用
 
@@ -442,14 +448,14 @@ twinTwo inc inc                  -- (1, 2) : (Integer, Integer^1)
 
 ```text
 def compose f g x := f (g x)
-compose : (a -> b) -> (c -> a) -> c -> b
+compose : (a^p -> b^q) -> (c^r -> a^p) -> c^r -> b^q
 compose inc inc [|1,2|]                -- [|3,4|]
 compose tensorRank inc [|1,2|]         -- 1
 compose inc tensorRank [|1,2|]         -- 2
 compose tensorRank tensorRank [|1,2|]  -- 0
 ```
 
-`g x` の型が `a^q` なら，`f` の入力の指数 `r` は `q ≤ r` を満たせばよい．渡す値は一つなので，最小の入力型は `a^q` である．`q` はほかの型変数から独立なので，二か所とも `a` と略記できる．実際の `f` はそれより広い入力型を持っていてもよい．`compose tensorRank tensorRank` では，外側の `tensorRank` はテンソルも受け取れるが，渡される値は整数である．`compose f f x` と書くと，同じ `f` に `x` と `f x` が渡るので，`twice` と同じ型を得る．
+`g x` の型が `a^p` なら，`f` の入力の指数 `s` は `p ≤ s` を満たせばよい．渡す値は一つなので，必要な最小の入力型は `a^p` である．実際の `f` はそれより広い入力型を持っていてもよい．`compose tensorRank tensorRank` では，外側の `tensorRank` はテンソルも受け取れるが，渡される値は整数である．`compose f f x` と書くと，同じ `f` に `x` と `f x` が渡るので，`twice` と同じ型を得る．
 
 ```text
 def small x := x < 1
@@ -537,17 +543,17 @@ d coeffs                            -- 2
 
 式の注釈でも見出しでも，データ内や関数引数内を含め，推論した入力の指数とその共有関係を保つ．型変数を具体化するときには，その型構造でクラス制約が許す指数の組合せをすべて保つ．結果の型も一致させ，包含によって型を広げる注釈は拒否する．
 
-型変数 `a` はテンソル型にも具体化できる．結果やクラス制約を含むすべての出現で指数が一致し，ほかの位置を変えずにその指数を一斉に 0 にも 1 にもできるなら，`a` と `a^p` を相互に書き換えられる．例えば `id : a -> a` の両側に `^p` を付けても，`contract : a^p -> [a^p]` の両方から省いてもよい．`(id : Integer^p -> Integer^p)` も，入力と結果に同じ指数を使うので受理する．一方，`foldl` の累積値と要素の独立な指数を一つにまとめると，整数を初期値としてベクトルのリストを畳み込む型を失う．
+注釈でも `a` は `a^0` を意味する．推論された `id : a^p -> a^p` に対して `(id : a -> a)` はテンソルの入力を失うため拒否する．`(id : Integer^p -> Integer^p)` は成分型を具体化しても入力と結果の指数を保つ．`foldl` の累積値と要素の独立な指数を一つにまとめると，整数を初期値としてベクトルのリストを畳み込む型を失う．
 
-`twice` のように受け取った関数の入力と結果に同じ型変数が現れるときは，その変数を具体化せずに，一つの型を共通に使えるかだけを検査できる．この略記はクラス制約がなく，型変数の共有を変えず，各変数で共通の指数をほかの変数から独立に 0 と 1 の両方にできる場合に限る．
+`twice` では，受け取る関数 `f` に `x` と `f x` の両方を渡す．従って `f` の入力の指数は，それぞれの指数 `q` と `p` の論理和になる．
 
 ```text
-if (twice : (a -> a) -> a -> a) tensorRank [|1,2|] < 1 then 1 else 0  -- 1
+if (twice : (a^(p∨q) -> a^p) -> a^q -> a^p) tensorRank [|1,2|] < 1 then 1 else 0  -- 1
 (twice : (Integer^(p∨q) -> Integer^p) -> Integer^q -> Integer^p)
 (twice : (Integer^p -> Integer^p) -> Integer^p -> Integer^p)  -- 型エラー
 ```
 
-一行目は `p=q` の二通りを検査し，使用時には推論したすべての選択を残す．従って `tensorRank` では `(p,q) = (0,1)` を使える．`Integer` に具体化する注釈では四通りすべてを表す必要がある．最後の注釈は `p≠q` の場合を失う．
+最初の二つの注釈は四通りの組合せを保つ．特に `tensorRank` では `(p,q) = (0,1)` を使える．最後の注釈は `p≠q` の場合を失う．
 
 ```text
 def split x := (x, tensorCells x)   -- a^p -> Pair a^p [a]
@@ -558,15 +564,15 @@ split [|1,2|]                       -- ([|1,2|],[1,2])
 
 `tensorCells` は成分をリストで返す．`split` の左の値の型は `a^p`，右の各要素の型は `a` である．この区別はベクトルを渡すと値に現れる．`split` では左の値と右の各要素の指数が一致しないため，`^p` を省けない．
 
-クラス制約でも同じ検査を行う．例えば `{Eq a^p} a^p -> a^p -> Bool` は制約と両入力で一つの型を共有するので，`{Eq a} a -> a -> Bool` と書ける．整数に具体化するときは，`Integer^p -> Integer^p -> Bool` ならその共有を保てる．両方を `Integer` に固定するとテンソル全体の比較を失い，別々の `p` と `q` にすると共有を失う．
+クラス制約でも同じ検査を行う．例えば `{Eq a^p} a^p -> a^p -> Bool` は制約と両入力で一つの指数を共有する．整数に具体化するなら `Integer^p -> Integer^p -> Bool` と書ける．両方を `Integer` に固定するとテンソル全体の比較を失い，別々の `p` と `q` にすると共有を失う．
 
 ```text
 (konstT : Bool^p -> Bool) [|True,False|]      -- True
-(isScalar : a -> Bool) [|True,False|]         -- False
+(isScalar : a -> Bool) [|True,False|]         -- 型エラー
 (konstT : Bool -> Bool)                       -- 型エラー
 (isScalar : Bool^p -> Bool) [|True,False|]     -- False
 (id : a^p -> a^p) [|1,2|]                    -- [|1,2|]
-(contract : a -> [a]) [|1,2|]                -- [[|1,2|]]
+(contract : a^p -> [a^p]) [|1,2|]                -- [[|1,2|]]
 (id : Integer -> Integer)                     -- 型エラー
 (id : Integer^p -> Integer^p) [|1,2|]        -- [|1,2|]
 ((==) : Integer^p -> Integer^p -> Bool) [|1,2|] [|1,3|]  -- False
@@ -585,8 +591,8 @@ def addOne := \(x : Integer) -> x + [|10,20|]  -- 型エラー
 addVec [|1,2|]                                -- [|11,22|]
 tensorMap addVec [|1,2|]                      -- [|[|11,21|],[|12,22|]|]
 def sizes xs := tensorShape (length xs)
-(sizes : [a]^p -> [Integer]) [|[1],[2,3]|]    -- [2]
-(sizes : [a] -> [Integer])                    -- 型エラー
+(sizes : [a^q]^p -> [Integer]) [|[1],[2,3]|]    -- [2]
+(sizes : [a^q] -> [Integer])                    -- 型エラー
 ```
 
 単独の値や返り値の最も外側について，推論された `T^p` または `T^1` を `T` と書いて階数0を表明できる．返り値では呼出しごとに組立て前，適用式では組立て後に検査する．失敗は規定の階数エラーであり，このエラーが起きないためには利用者の表明が正しいことを仮定する．
