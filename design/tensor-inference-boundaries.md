@@ -40,7 +40,7 @@ Egison の変更先は [FILE_MAPPING.md](FILE_MAPPING.md)，処理の流れは [
 
 [引数の順番と部分適用](tensor-types.md#引数の順番と部分適用)の `hc vec inc` は型エラーで，`hcK inc vec` は `[|1,0|]` を返す．[Lean の検査](../../type-tensor-mech/tests/declarative_rules.py)は，部分適用に名前を付けた場合と無名関数の場合も調べる．[部分適用の定理](../../type-tensor-mech/TypeTensor/Conditional/TargetRules.lean) `whole_prefix` は，通常の引数列がまだ続き，現在の入力がスカラーに固定されていないとき，この位置で写像を開始する指数が 0 になることを示す．
 
-再帰版 `myRanks` は一つのリストを分解し，`[a^p] -> [Integer]` を持つ．`map tensorRank` の型は `[a^p]^q -> [Integer]^q` で，リストのテンソルにもそのまま適用できる．`viaApply` は `a^p -> Bool` である．
+再帰版 `myRanks` と `map tensorRank` はともに `[a^p] -> [Integer]` を持つ．リストのテンソルを渡すと，呼出し側でリストごとに適用する．`viaApply` は `a^p -> Bool` である．
 
 ```text
 def myRanks := rec go -> \xs -> case xs of
@@ -58,11 +58,11 @@ hApply [|1,2|]                    -- False
 
 [型付け規則](tensor-typing-rules.md)の `apply konstT` は和を一度捨てて `True` を返す．`tensorRank [x+1]` はリストの階数 0 を返す．
 
-`map inc` では要素の指数 `p` と外側の指数 `q` が独立である．`t := [|[1],[2,3]|]` なら，`tensorShape (map inc t)` は `[2]`，`sum := foldl (+) 0` に対する `sum t` は `[|1,5|]` となる．[畳み込みと型の共有](tensor-types.md#5-畳み込みと型の共有)に両指数の四通りの組合せを示す．
+`map inc` と `foldl (+) 0` の型には要素の指数 `p` が残る．リスト全体をたどる条件 `q` は呼出し側で決まる．`t := [|[1],[2,3]|]` なら，`tensorShape (map inc t)` は `[2]`，`sum := foldl (+) 0` に対する `sum t` は `[|1,5|]` となる．[畳み込みと型の共有](tensor-types.md#5-畳み込みと型の共有)に両指数の四通りの組合せを示す．
 
-関数のベクトルと引数の軸を区別する検査には，長さの異なる入力を使える．`tensorShape ([|inc,inc|] [|1,2,3|])` は，それぞれの `inc` が入力全体を受け取るので `[2,3]` となる．[部分適用と関数のテンソル](tensor-types.md#部分適用と関数のテンソル)に，外微分でこの区別が必要になる例を示す．
+関数のベクトルと引数の軸を区別する検査には，長さの異なる入力を使える．`tensorShape ([|inc,inc|]_i [|1,2,3|]_j)` は，関数と引数の添字が異なるので `[2,3]` となる．[部分適用と関数のテンソル](tensor-types.md#部分適用と関数のテンソル)に，外微分でこの区別が必要になる例を示す．
 
-Egison 本体の [外微分の例](../sample/math/geometry/exterior-derivative.egi) は `!(flip ∂/∂) params X` と書いて二つの軸を区別する．[Lean の検査](../../type-tensor-mech/tests/declarative_rules.py)では，一次式 `ax+by` を `(a,b)` として，二つの偏微分をそれぞれ組の第一成分と第二成分を取り出す関数で表す．両方の軸を保つと `A = y dx + 3x dy` の外微分の係数は `3 − 1 = 2` となる．Egison 本体には関数のベクトルを直接適用した結果を一つのテンソルとしてまとめ，`tensorShape` にも二軸を反映する実装が必要である．
+Egison 本体の [外微分の例](../sample/math/geometry/exterior-derivative.egi) は `!(flip ∂/∂) params X` と書いて二つの軸を区別する．[Lean の検査](../../type-tensor-mech/tests/declarative_rules.py)では，一次式 `ax+by` を `(a,b)` として，二つの偏微分をそれぞれ組の第一成分と第二成分を取り出す関数で表す．両方の軸を保つと `A = y dx + 3x dy` の外微分の係数は `3 − 1 = 2` となる．Egison 本体には関数と引数の対応する成分を組にし，添字が異なる場合に `tensorShape` にも二軸を反映する実装が必要である．
 
 ### 部分適用と高階関数の検査
 
@@ -101,7 +101,7 @@ tensorShape ([|f,f|] vec)
 let unused = f in tensorShape ([|f,f|] vec)
 ```
 
-`f : Integer^p -> Integer^p` の二つの関数がそれぞれベクトル全体を受け取り，結果の形状はどちらも `[2,2]` となる．関数が二つで入力が三成分なら `[2,3]` となる．`map f [vec]` と `let unused = f in map f [vec]` はどちらも `[[|1,0|]]` を返す．
+`f : Integer^p -> Integer^p` の二つの関数と `vec` の二成分を対応させるので，結果の形状はどちらも `[2]` となる．`tensorShape ([|f,f|]_i [|1,2,3|]_j)` では軸が分かれて `[2,3]` となる．`map f [vec]` と `let unused = f in map f [vec]` はどちらも `[[|1,0|]]` を返す．
 
 ### 証明の範囲
 
